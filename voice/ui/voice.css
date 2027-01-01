@@ -1,32 +1,52 @@
 /* ことばで そうさ（POC）。本体の style.css の 色と 形に そろえる */
-#voice { max-width: 720px; margin: 0 auto; padding: calc(8px + env(safe-area-inset-top)) 16px 0; }
-#voice .vrow { display: flex; gap: 8px; }
-#voice input {
-  flex: 1; min-width: 0; font: inherit; font-size: 18px; color: var(--ink); background: var(--card);
-  border: 3px solid var(--line); border-radius: 14px; padding: 8px 12px;
-}
+body { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } /* 右下の マイクに さいごまで かくれない ように */
+#voice { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+#voice [hidden] { display: none !important; }
 #voice button {
   background: var(--card); border-radius: 14px; padding: 8px 14px; font-size: 17px; font-weight: 700;
   box-shadow: 0 3px 0 var(--line); min-height: 44px; white-space: nowrap;
 }
 #voice button.main { background: var(--accent); color: #fff; }
-#voice .vrow + .vrow { margin-top: 8px; }
-#voice .vmic {
-  flex: 1; min-width: 0; min-height: 52px; white-space: normal;
-  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+
+/* 右下に うかべる。こたえの 面（.sheet）が 出たら その 上に よける */
+.vdock {
+  position: fixed; left: 0; right: 0; z-index: 25; max-width: 720px; margin: 0 auto; padding: 0 16px;
+  bottom: calc(max(var(--vsheet, 0px), env(safe-area-inset-bottom)) + 12px);
+  display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; pointer-events: none;
 }
-#voice .vmic:disabled { opacity: .6; }
+.vdock button, .vdock form, .vmsg { pointer-events: auto; }
+.vleft { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.vmsg, .vdock form { background: var(--card); border-radius: 18px; padding: 10px 14px; box-shadow: 0 4px 16px rgba(120, 90, 40, .3); }
+.vmsg { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.vmsg span { flex: 1 1 auto; }
+.vmsg.asking span { flex-basis: 100%; }
+.vdock form { display: flex; gap: 8px; width: 100%; padding: 8px; }
+#voice input[type="text"] {
+  flex: 1; min-width: 0; font: inherit; font-size: 18px; color: var(--ink); background: var(--card);
+  border: 3px solid var(--line); border-radius: 14px; padding: 6px 10px;
+}
+#voice .vmic {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; width: 64px; height: 64px; padding: 0;
+  border-radius: 32px; background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(120, 90, 40, .4);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; line-height: 1.25; text-align: left;
+}
+.vmic svg { width: 32px; height: 32px; flex: none; }
+.vmic small { display: block; font-size: 12px; font-weight: 400; }
+#voice .vmic.wide { width: auto; padding: 0 18px 0 14px; }
+#voice .vmic:disabled { opacity: .85; }
 #voice .vmic[data-state="listening"] { background: var(--ng); }
 #voice .vmic[data-phase="read"] { background: var(--ink); }
+#voice .vmic[data-phase="think"] svg { opacity: .5; }
 #voice .vmic[data-phase="hear"] { animation: vpulse 1s ease-in-out infinite; }
-@keyframes vpulse { 50% { box-shadow: 0 0 0 8px rgba(240, 84, 84, .25); } }
+@keyframes vpulse { 50% { box-shadow: 0 0 0 10px rgba(240, 84, 84, .3); } }
 @media (prefers-reduced-motion: reduce) { #voice .vmic { animation: none !important; } }
-#voice [hidden] { display: none; }
+
+/* いちばん下：ためす 人の ための もの */
+.vtools { display: flex; gap: 8px; }
+#voice .vtools button { font-size: 14px; color: var(--sub); }
 #voice .vlog label { display: block; padding: 6px 0; font-size: 14px; }
 #voice .vlog button { font-size: 14px; margin: 4px 4px 8px 0; }
-#voice .vmsg { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; margin-top: 6px; font-size: 17px; font-weight: 700; }
-#voice .vmsg span { flex: 1; min-width: 180px; }
-#voice .vlog { font-size: 12px; background: var(--card); border-radius: 14px; padding: 10px; margin-top: 6px; max-height: 40vh; overflow: auto; }
+#voice .vlog { font-size: 12px; background: var(--card); border-radius: 14px; padding: 10px; margin-top: 10px; max-height: 50vh; overflow: auto; }
 #voice .vlog pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 
 /* 選択肢の 番号（「2ばん」と 言える ように）。画面の 作りは かえずに CSS だけで つける */

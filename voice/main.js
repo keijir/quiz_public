@@ -51,6 +51,7 @@ const asking = (state) => state.selectedChoice !== null || agent.isConfirming();
 async function submit(text, info) {
   const entry = await agent.handle(text, info);
   const state = getState();
+  if (info?.spoken && entry.result.reason === "question_text") return panel.refresh(); // 問題文を 読んだだけ
   const message = messageFor(entry, state);
   panel.show(info?.spoken ? [`「${text}」`, message].filter(Boolean).join(" ") : message, asking(state));
   // 読みあげと 正誤の 声は 本体が 出す。声で 話している ときは、返事を 読むと つぎが 聞けないので 文字だけに する
@@ -58,13 +59,33 @@ async function submit(text, info) {
 }
 
 const SPOKEN_REPLY = ["get_progress", "go_home"]; // 声で 聞いた ときも、声で こたえる もの
+
+// 読みあげ中か。iPhone の speechSynthesis.speaking だけでは 切れ目が わからないので、はじまりと おわりの しらせも 見る
+const reading = new Set();
+const synth = window.speechSynthesis;
+if (synth) try {
+  const speak = synth.speak.bind(synth), cancel = synth.cancel.bind(synth);
+  synth.speak = (u) => {
+    const r = { until: performance.now() + 1500 }; // はじまらなければ、すぐ あきらめる
+    reading.add(r);
+    u.addEventListener("start", () => { r.until = performance.now() + 3000 + u.text.length * 400; }); // おわりの しらせが こない ときの ため
+    for (const type of ["end", "error"]) u.addEventListener(type, () => reading.delete(r));
+    speak(u);
+  };
+  synth.cancel = () => { reading.clear(); cancel(); };
+} catch (e) { console.error(e); }
+const isReading = () => {
+  for (const r of reading) if (performance.now() > r.until) reading.delete(r);
+  return !!synth?.speaking || reading.size > 0;
+};
+
 let modelInfo = null;
 const recorder = createRecorder({ version, opts: () => settings });
 const voice = createVoice({
   asr: createTinyAsr({ version }),
   recorder,
   getTurn: () => core.snapshot().turn,
-  isReading: () => !settings.bargeIn && !!window.speechSynthesis?.speaking, // 読みあげの 声を 聞きとらない
+  isReading: () => !settings.bargeIn && isReading(), // 読みあげの 声を 聞きとらない
   stopReading: core.stopSpeak,
   understands: agent.understands,
   onText: (text, info) => submit(text, { ...info, spoken: true }),
@@ -93,14 +114,19 @@ const panel = createPanel(document.getElementById("voice"), {
     `モデル: ${fixed(modelInfo)} / さいごの 失敗: ${lastError || "-"}`,
     `段階ごとの 数: ${fixed(agent.stats())}`,
     ...agent.log.map((e) => `「${e.text}」 ${e.stage} → ${e.action || "-"} ${fixed(e.args || {})} ${e.result.ok ? "ok" : e.result.reason}`
-      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms` : "")),
+      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms 読みあげの ${e.sinceRead == null ? "-" : e.sinceRead.toFixed(1)}秒あと` : "") + (e.choices?.length ? ` | 選択肢 ${e.choices.join("／")}` : "")),
     `わたしている 状態: ${JSON.stringify(getState(), null, 1)}`,
   ].join("\n"),
 });
 
 // ゆびで おして 画面が かわった ときも、返事を 古い まま のこさない
 let shown = "";
+function placeDock() { // こたえの あとに 下から 出る 面の 上に よける
+  document.body.style.setProperty("--vsheet", `${app.querySelector(".sheet")?.offsetHeight || 0}px`);
+}
+addEventListener("resize", placeDock);
 new MutationObserver(() => {
+  placeDock();
   const s = core.snapshot(), key = `${s.screen}:${s.turn}:${!!s.question?.answered}`;
   if (key === shown) return;
   shown = key;

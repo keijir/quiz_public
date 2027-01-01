@@ -1,7 +1,8 @@
 // Action Registry：ことばで できる 操作の 一覧と、実行まえの 検証。
 // app.js の 関数は 番号や 画面を たしかめない（範囲外の 番号も 不正解として 記録する）ので、かならず ここを 通す。
 
-const MODES = ["today", "new", "random", "wrong"];
+export const LEVELS = ["k", "1", "2", "3", "4", "5", "6"];
+const MODES = ["today", "new", "random", "wrong", "cat"];
 const NO_ARGS = { type: "object", properties: {}, additionalProperties: false };
 const open = (s) => s.screen === "question" && !s.answered; // まだ こたえていない 問題
 
@@ -12,15 +13,24 @@ const open = (s) => s.screen === "question" && !s.answered; // まだ こたえ�
 export const ACTIONS = [
   {
     name: "start_quiz",
-    description: "クイズを はじめる。mode を 省くと、けっかの 画面では おなじ 出しかた、ホームでは きょうの おすすめ",
-    parameters: { type: "object", properties: { mode: { type: "string", enum: MODES } }, additionalProperties: false },
+    description: "クイズを はじめる。mode を 省くと、けっかの 画面では おなじ 出しかた、ホームでは きょうの おすすめ。cat は テーマの id（mode が cat の とき）、level は がくねんも かえる とき",
+    parameters: { type: "object", properties: { mode: { type: "string", enum: MODES }, cat: { type: "string" }, level: { type: "string", enum: LEVELS } }, additionalProperties: false },
     canExecute: (s) => s.screen === "home" || s.screen === "result",
-    execute({ mode }, { core, snapshot }) {
+    validate: ({ mode, cat }, s) => (mode === "cat") === (cat !== undefined) && (!cat || s.themes.some((t) => t.id === cat)),
+    execute({ mode, cat, level }, { core, snapshot }) {
+      if (level) core.level(level);
       const again = !mode && snapshot.result;
       if (again) core.startRound(again.mode, again.cat || undefined);
-      else core.startRound(mode || "today");
+      else core.startRound(mode || "today", cat);
       if (core.snapshot().screen !== "question") return { ok: false, reason: "no_questions" };
     },
+  },
+  {
+    name: "set_level",
+    description: "がくねんを えらぶ。k は ねんちょう、1〜6 は 小学生",
+    parameters: { type: "object", properties: { level: { type: "string", enum: LEVELS } }, required: ["level"], additionalProperties: false },
+    canExecute: (s) => s.screen === "home",
+    execute({ level }, { core }) { core.level(level); return { level }; },
   },
   {
     name: "select_choice",

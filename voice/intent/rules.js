@@ -15,6 +15,8 @@ function strip(s) {
 const Q = "(問題|もんだい)";
 const COMMANDS = [
   ["next_question", {}, new RegExp(`^(次|つぎ)(へ|に|の${Q}|は)?(いって|行って|すすんで|進んで|すすむ|進む)?$|^(すすむ|進む|すすんで|進んで)$`)],
+  // 「けっかを みる」は さいごの 問題の ボタンと おなじ ことば
+  ["next_question", {}, /^(結果|けっか)(を|は|へ)?(みる|見る|みせて|見せて)?$/, (s) => s.screen === "question" && s.questionNumber === s.total],
   ["read_question", {}, new RegExp(`^(もう1回)?(この)?(${Q}(を|文を)?)?(もう1回)?(よんで|読んで|よみあげて|読み上げて|きかせて|聞かせて)$|^もう1回$`)],
   ["get_progress", {}, /^(今|いま)?(は)?(何|なん|なに)(問|もん)(め|目|ね)?$|^あと(何|なん)(問|もん)$/],
   ["go_home", {}, /^(最初|さいしょ|はじめ|初め|ほーむ)(の(画面|がめん))?(に|へ|から)?(もどる|戻る|もどって|戻って|やりなおす)?$|^(もどる|戻る|おわり|終わり|おわる|終わる|やめる)$/],
@@ -26,6 +28,36 @@ const COMMANDS = [
 ];
 const YES = /^(はい|うん|ええ|いいよ|いい|おっけー|ok|そう|そうだよ|それ|それで|それでいい|決定|けってい|答える|こたえる)$/;
 const NO = /^(いいえ|いえ|いや|ううん|ちがう|違う|ちがうよ|違うよ|だめ|やめて|とりけし|取り消し|取り消して|とりけして|きゃんせる)$/;
+
+const GRADE = { 一: "1", 二: "2", 三: "3", 四: "4", 五: "5", 六: "6", いち: "1", に: "2", さん: "3", よ: "4", よん: "4", ご: "5", ろく: "6" };
+// テーマの べつの 書きかた（認識は 漢字で 返す ことが 多い）と、いくつかの テーマを まとめた 教科の なまえ
+const THEME_WORDS = {
+  animal: ["動物"], food: ["食べ物", "食べもの"], number: ["数"], shape: ["色", "形"], nazo: ["謎々", "謎謎"], vehicle: ["乗り物", "乗りもの"], life: ["生活"],
+  word: ["言葉"], nature: ["自然", "季節"], hyougen: ["音", "歌", "音楽", "おんがく"], keisan: ["計算"], zukei: ["図形"], hakaru: ["測る", "計る", "時計"],
+  henka: ["変化", "割合"], kanji: ["漢字"], science: ["理科"], society: ["社会"], eigo: ["英語"], katei: ["家庭", "家庭科", "かていか"],
+};
+const SUBJECTS = [[/^(算数|さんすう|数学|すうがく)$/, ["number", "shape", "keisan", "zukei", "hakaru", "henka", "data"]], [/^(国語|こくご)$/, ["word", "kanji"]]];
+/** 「どうぶつ」「2年生の 漢字」→ その テーマで はじめる。テーマの 言いかたで なければ null */
+function byTheme(t, s) {
+  const m = t.match(/^(?:(.+?(?:年|ねん)(?:生|せい)?|ねんちょう|年長)の?)?(.+?)(?:の?(?:問題|もんだい|くいず))?(?:を|で|が|に)?(?:はじめて|始めて|はじめる|始める|やる|やりたい|やって)?$/);
+  if (!m) return null;
+  const level = m[1] && byLevel(m[1]);
+  if (m[1] && !level) return null;
+  const names = (th) => [th.name, ...th.name.split("・"), ...(THEME_WORDS[th.id] || [])].map(normalize);
+  const start = (id) => ({ type: "action", action: "start_quiz", arguments: { mode: "cat", cat: id, ...(level && { level }) } });
+  const hit = s.themes.find((th) => names(th).includes(m[2]));
+  if (hit) return start(hit.id);
+  const ids = SUBJECTS.find(([re]) => re.test(m[2]))?.[1];
+  if (!ids || level) return ids ? { type: "ask", reason: "which_theme", candidates: [] } : null;
+  const at = s.themes.filter((th) => th.here && ids.includes(th.id));
+  return at.length === 1 ? start(at[0].id) : { type: "ask", reason: "which_theme", candidates: at.map((th) => th.name) };
+}
+
+/** 「2年生」「ねんちょうの もんだい」→ がくねん */
+function byLevel(t) {
+  const m = t.match(/^(?:(ねんちょう|年長)(?:さん)?|([1-6]|[一二三四五六]|いち|に|さん|よん?|ご|ろく)(?:年|ねん)(?:生|せい)?)(?:の(?:問題|もんだい|くいず))?$/);
+  return m && (m[1] ? "k" : GRADE[m[2]] || m[2]);
+}
 
 // ---------- 2. 番号・位置 ----------
 const range = (n) => [...Array(n).keys()];
@@ -91,6 +123,29 @@ function byRelation(t, g, s) {
   return { at };
 }
 
+// ---------- 5. 問題文 ----------
+const pairs = (s) => [...s].slice(1).map((c, i) => [...s][i] + c);
+/** 問題文を 声に 出して 読んだ（または アプリの 読みあげが 聞こえた）もの か。聞きまちがいが あっても、つながりの 6わりが おなじなら そう みなす */
+function isQuestionText(t, s) {
+  return (s.question || []).some((q) => {
+    const all = normalize(q), heard = pairs(t);
+    if (/^\d+$/.test(t)) return all.includes(t);
+    return [...t].length >= 3 && heard.filter((p) => all.includes(p)).length >= heard.length * 0.6;
+  });
+}
+/** 「9たす8は17」：問題文に つづけて 言った こたえ（「は」の うしろ、または 問題文の あと） */
+function answerAfterQuestion(t, s) {
+  const chars = [...t];
+  for (let k = 2; k < chars.length; k++) {
+    const head = chars.slice(0, k).join(""), tail = chars.slice(k).join("");
+    if ((s.question || []).some((q) => normalize(q).includes(chars[k - 1] + tail))) continue; // 問題文の つづき
+    if (!/[は=]$/.test(head) && !isQuestionText(head, s)) continue;
+    const at = byLabel(tail, s.choices);
+    if (at.length) return at;
+  }
+  return [];
+}
+
 /** 声では 区別できない、おなじ よみの 選択肢も くわえる */
 function withSameSound(at, choices) {
   const sounds = (c) => (c.readings.length ? c.readings : [c.label]).map(normalize);
@@ -138,16 +193,21 @@ export function route(text, s) {
     if (/^\d+$/.test(label)) {
       const n = Number(label), pos = n >= 1 && n <= g.n ? [n - 1] : [];
       const hit = choosing ? named : byLabel(label, s.choices);
+      if (!hit.length && !pos.length && isQuestionText(label, s)) return ask("question", "question_text");
       return choose([...hit, ...pos], hit.length ? "label" : "position");
     }
     if (named.length) return choose(named, "label");
     const rel = byRelation(raw, g, s) || byRelation(t, g, s);
     if (rel?.reason) return ask("relation", rel.reason, rel.at);
     if (rel) return choose(rel.at, "relation");
+    const after = choosing ? answerAfterQuestion(strip(label), s) : [];
+    if (after.length) return choose(s.spoken ? withSameSound(after, s.choices) : after, "after_question");
   }
+  if (s.themes) for (const words of [label, strip(label)]) { const theme = byTheme(words, s); if (theme) return { ...theme, stage: "theme" }; }
   // いまは できない 操作（回答まえの「つぎへ」など）は、できないと 伝える ために そのまま 返す
-  const blocked = COMMANDS.find(([, , re]) => re.test(raw) || re.test(t));
+  const blocked = COMMANDS.find(([, , re, when]) => (!when || when(s)) && (re.test(raw) || re.test(t)));
   if (blocked) return { type: "action", stage: "command", action: blocked[0], arguments: blocked[1] };
+  if (isQuestion && isQuestionText(label, s)) return ask("question", "question_text");
   return ask("none", "unknown");
 }
 
@@ -158,6 +218,10 @@ function findCommand(texts, s) {
     if (has(YES)) return { type: "yes" };
     if (has(NO)) return { type: "no" };
   }
-  const c = COMMANDS.find(([name, , re]) => s.availableActions.includes(name) && has(re));
+  // こたえた あとの「はい」は「つぎの もんだい」
+  if (s.answered && has(YES)) return { type: "action", action: "next_question", arguments: {} };
+  const level = s.availableActions.includes("set_level") && texts.map(byLevel).find(Boolean);
+  if (level) return { type: "action", action: "set_level", arguments: { level } };
+  const c = COMMANDS.find(([name, , re, when]) => s.availableActions.includes(name) && (!when || when(s)) && has(re));
   return c ? { type: "action", action: c[0], arguments: c[1] } : null;
 }

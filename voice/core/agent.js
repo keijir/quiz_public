@@ -29,7 +29,9 @@ export function createAgent({ tools, getState, getTurn, getPrevious }) {
    * 「2番。はい。」の ように つづけて 言った ときは 順に 行う。だめな ところで とめる。
    */
   async function handle(text, { turn = getTurn(), spoken = false, ...info } = {}) {
-    const whole = await interpret(text, spoken);
+    let whole = await interpret(text, spoken);
+    // 漢字かなでは わからなくても、ひらがなで 問題文と わかれば 聞きながす
+    if (whole.reason === "unknown" && info.heardKana && (await interpret(info.heardKana, spoken)).reason === "question_text") whole = { ...whole, stage: "question", reason: "question_text" };
     const words = whole.type === "ask" && whole.reason === "unknown" ? splitWords(text) : [text];
     if (!words.length || words[0] === text) return run(text, whole, { turn, spoken, ...info });
     let last = null, unsure = false;
@@ -52,6 +54,7 @@ export function createAgent({ tools, getState, getTurn, getPrevious }) {
     else if (intent.type === "action") out = await call(intent.action, intent.arguments, turn);
     else out = { action: null, result: { ok: false, reason: intent.reason, candidates: intent.candidates } };
     const entry = { ...info, text, stage: intent.stage, ...out, ms: performance.now() - t0 };
+    if (!out.result.ok) entry.choices = getState().choices.map((c) => c.label); // なにと くらべて だめだったか
     log.unshift(entry);
     log.length = Math.min(log.length, 50);
     return entry;
@@ -63,7 +66,7 @@ export function createAgent({ tools, getState, getTurn, getPrevious }) {
   async function understands(text) {
     for (const word of [text, ...splitWords(text)]) {
       const r = await interpret(word, true);
-      if (r.type !== "ask" || r.reason === "ambiguous") return true;
+      if (r.type !== "ask" || r.reason === "ambiguous" || r.reason === "which_theme") return true;
     }
     return false;
   }

@@ -5,7 +5,7 @@ import { peak, toRate } from "./audio/recorder.js";
 import { createSegmenter } from "./audio/segmenter.js";
 
 const IDLE_MS = 180000;  // だれも 話さない まま これだけ たったら、マイクを とめる
-const TAIL_MS = 250;     // 読みあげの あと、ひびきが 消えるまで
+const TAIL_MS = 400;     // 読みあげの あと、ひびきが 消えるまで
 
 /**
  * @param isReading () => 本体が 読みあげて いるか（その あいだの 音は すてる）
@@ -16,7 +16,7 @@ const TAIL_MS = 250;     // 読みあげの あと、ひびきが 消えるま�
  */
 export function createVoice({ asr, recorder, getTurn, isReading, stopReading, understands, onText, onState }) {
   let state = "idle", phase = null, seg = null, turn = 0, hearing = false, jobs = [], working = false;
-  let readUntil = 0, skip = false, lastHeard = 0, run = 0;
+  let readUntil = 0, readAt = null, skip = false, lastHeard = 0, since = null, run = 0;
   const set = (s, detail) => { state = s; phase = s === "listening" ? detail : null; onState(s, detail); };
   const show = (p) => { if (state === "listening" && phase !== p) set("listening", p); };
   const SEEN = { NotAllowedError: "denied", SecurityError: "denied", NotFoundError: "no_mic", NotReadableError: "mic_busy" };
@@ -42,7 +42,7 @@ export function createVoice({ asr, recorder, getTurn, isReading, stopReading, un
   function onChunk(chunk) {
     const now = performance.now(), reading = isReading();
     if (!reading) skip = false;
-    else if (!skip) readUntil = now + TAIL_MS;
+    else if (!skip) { readUntil = now + TAIL_MS; readAt = now; }
     if (now < readUntil) {
       if (hearing || phase !== "read") { hearing = false; seg.reset(); }
       return show("read");
@@ -66,9 +66,9 @@ export function createVoice({ asr, recorder, getTurn, isReading, stopReading, un
     jobs = []; hearing = false; readUntil = 0; skip = false; lastHeard = performance.now();
     seg = createSegmenter({
       rate: recorder.rate,
-      onStart() { hearing = true; turn = getTurn(); },
+      onStart() { hearing = true; turn = getTurn(); since = readAt === null ? null : (performance.now() - readAt) / 1000; },
       onDrop() { hearing = false; },
-      onEnd(pcm, info) { hearing = false; jobs.push({ pcm, info, turn, run: me, endedAt: performance.now() }); work(); },
+      onEnd(pcm, info) { hearing = false; jobs.push({ pcm, info: { ...info, sinceRead: since }, turn, run: me, endedAt: performance.now() }); work(); },
     });
     set("listening", "wait");
   }

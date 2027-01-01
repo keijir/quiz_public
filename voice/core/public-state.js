@@ -21,11 +21,12 @@ export function toChoice(raw, index) {
  */
 export function toPublicState(snapshot, view) {
   const q = snapshot.question;
-  if (!q) return { screen: snapshot.screen, answered: false, selectedChoice: null, choices: [] };
+  if (!q) return { screen: snapshot.screen, answered: false, selectedChoice: null, choices: [], ...(snapshot.themes && { themes: snapshot.themes }) };
   return {
     screen: snapshot.screen,
     questionNumber: q.number,
     total: q.total,
+    question: [...new Set([q.text.replace(RUBY, "$1"), q.text.replace(RUBY, "$2"), q.say || ""].map(clean))].filter(Boolean), // 画面に 出ている 文・よみ・読みあげる 文
     columns: view.columns,
     choices: q.choices.map(toChoice),
     selectedChoice: q.answered ? null : view.selected,

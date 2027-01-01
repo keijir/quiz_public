@@ -645,6 +645,8 @@
     reader.readAsText(file);
   }
 
+  function setLevel(id) { data.settings.level = id; save(); }
+
   // ---------- イベント ----------
   app.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-act]");
@@ -663,8 +665,7 @@
     else if (act === "testvoice") speak("こんにちは。なにかな クイズ です。りんご は えいごで apple。", 0);
     else if (act === "links") { renderLinks(); window.scrollTo(0, 0); }
     else if (act === "level") {
-      data.settings.level = el.dataset.lv;
-      save();
+      setLevel(el.dataset.lv);
       if (app.querySelector(".stats")) renderHistory(); else renderHome();
     }
     else if (act === "export") exportData();
@@ -696,14 +697,17 @@
   if (typeof window.QUIZ_CONNECT === "function") window.QUIZ_CONNECT({
     startRound: (mode, cat) => { startRound(mode, cat); window.scrollTo(0, 0); },
     answer, next, stopSpeak,
+    level: (id) => { setLevel(id); renderHome(); },
     home: () => { stopSpeak(); renderHome(); window.scrollTo(0, 0); },
     read: () => { const q = round.items[round.idx].q; speak(q.say || q.q); },
     say: (text) => { if (data.settings.speak) speak(text); },
     snapshot: () => {
       const it = screen === "question" ? round.items[round.idx] : null;
+      const here = screen === "home" || screen === "result" ? new Set(levelQs().map((q) => q.cat)) : null;
       return {
         screen, turn,
-        question: it && { number: round.idx + 1, total: round.items.length, choices: it.choices.slice(), answered: it.answer !== null },
+        question: it && { text: it.q.q, say: it.q.say || null, number: round.idx + 1, total: round.items.length, choices: it.choices.slice(), answered: it.answer !== null },
+        themes: here && CATS.map((c) => ({ id: c.id, name: c.name, here: here.has(c.id) })), // here: いまの がくねんに あるか
         result: screen === "result" ? { mode: round.mode, cat: round.cat || null } : null,
       };
     },

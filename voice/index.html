@@ -2,77 +2,14 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fff4d6">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>なにかな？クイズ（おんせい POC）</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
-  <link rel="manifest" href="manifest.webmanifest">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="おんせいPOC">
+  <title>なにかな？クイズ</title>
+  <script>location.replace("../");</script>
+  <meta http-equiv="refresh" content="0; url=../">
 </head>
 <body>
-  <main id="app"></main>
-  <footer class="vfoot">
-    <details>
-      <summary>こうしんの おしらせ</summary>
-      <h2>v2</h2>
-      <p>こえで クイズが できるように なりました。よみあげに しぜんな こえを えらべます（「きろく」の「せってい」）。</p>
-      <h2>v1</h2>
-      <p>ねんちょうから 小学6年生までの クイズを はじめました。</p>
-    </details>
-    <a href="licenses.html">ライセンス</a>
-  </footer>
-  <section id="voice" aria-label="ことばで そうさ"></section>
-  <script>
-    // 本体（../index.html）と おなじ 読み込み方。app.js の 接続口を 受け取り、記録は 本体と 分ける。
-    (function () {
-      window.QUIZ_STORE_KEY = "nanikana-quiz-voice-poc-v1";
-      window.QUIZ_CONNECT = function (core) { window.QUIZ_CORE = core; };
-      // import する ファイルにも ?v= を 付ける（import map）。.js を 足したら ここにも 書く
-      var MODULES = ["main.js", "core/actions.js", "core/agent.js", "core/public-state.js", "core/tool-provider.js",
-        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js", "audio/segmenter.js", "tts/tts.js", "tts/reading.js"];
-
-      function getVersion() {
-        return fetch("version.json?t=" + Date.now(), { cache: "no-store" })
-          .then(function (r) { if (!r.ok) throw r; return r.json(); })
-          .then(function (d) { return String(d.v); })
-          .catch(function () { return String(Date.now()); });
-      }
-      function addScript(src) {
-        return new Promise(function (ok, ng) {
-          var s = document.createElement("script");
-          s.src = src; s.onload = ok; s.onerror = ng;
-          document.body.appendChild(s);
-        });
-      }
-      function addCss(href) {
-        return new Promise(function (ok) {
-          var l = document.createElement("link");
-          l.rel = "stylesheet"; l.href = href; l.onload = ok; l.onerror = ok;
-          document.head.appendChild(l);
-        });
-      }
-      getVersion().then(function (v) {
-        var q = window.QUIZ_VOICE_Q = "?v=" + encodeURIComponent(v); // Worker など import map が きかない ものにも 使う
-        var imports = {};
-        MODULES.forEach(function (m) { imports["./" + m] = "./" + m + q; });
-        var map = document.createElement("script");
-        map.type = "importmap"; map.textContent = JSON.stringify({ imports: imports });
-        document.head.appendChild(map);
-        return Promise.all([addCss("../style.css" + q).then(function () { return addCss("ui/voice.css" + q); }), addScript("../quizzes.js" + q)])
-          .then(function () { return addScript("../quizzes-extra.js" + q); })
-          .then(function () { return addScript("../icons.js" + q); })
-          .then(function () { return addScript("../app.js" + q); })
-          .then(function () {
-            var s = document.createElement("script");
-            s.type = "module"; s.textContent = 'import "./main.js";';
-            document.body.appendChild(s);
-          });
-      });
-    })();
-  </script>
+  <!-- まえの 試作の アドレス。こえの 操作は 本体に 入った -->
+  <p><a href="../">クイズは こちらに うつりました</a></p>
 </body>
 </html>

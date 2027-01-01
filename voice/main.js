@@ -41,7 +41,7 @@ const agent = createAgent({
 });
 
 // 実機で くらべる ための 切りかえ（ログの なか）
-const SETTINGS_KEY = "nanikana-quiz-voice-poc-settings";
+const SETTINGS_KEY = "nanikana-quiz-voice-settings";
 const settings = { bargeIn: false, processed: false, session: true };
 try {
   const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
@@ -64,17 +64,22 @@ const SPOKEN_REPLY = ["get_progress", "go_home"]; // 声で 聞いた ときも�
 // 読みあげ中か。iPhone の speechSynthesis.speaking だけでは 切れ目が わからないので、はじまりと おわりの しらせも 見る
 const reading = new Set();
 const synth = window.speechSynthesis;
-if (synth) try {
-  const speak = synth.speak.bind(synth), cancel = synth.cancel.bind(synth);
-  synth.speak = (u) => {
-    const r = { until: performance.now() + 1500 }; // はじまらなければ、すぐ あきらめる
-    reading.add(r);
-    u.addEventListener("start", () => { r.until = performance.now() + 3000 + u.text.length * 400; }); // おわりの しらせが こない ときの ため
-    for (const type of ["end", "error"]) u.addEventListener(type, () => reading.delete(r));
-    speak(u);
-  };
-  synth.cancel = () => { reading.clear(); cancel(); };
-} catch (e) { console.error(e); }
+let watching = false;
+function watchReading() { // こえの 操作を 使う ときだけ
+  if (!synth || watching) return;
+  watching = true;
+  try {
+    const speak = synth.speak.bind(synth), cancel = synth.cancel.bind(synth);
+    synth.speak = (u) => {
+      const r = { until: performance.now() + 1500 }; // はじまらなければ、すぐ あきらめる
+      reading.add(r);
+      u.addEventListener("start", () => { r.until = performance.now() + 3000 + u.text.length * 400; }); // おわりの しらせが こない ときの ため
+      for (const type of ["end", "error"]) u.addEventListener(type, () => reading.delete(r));
+      speak(u);
+    };
+    synth.cancel = () => { reading.clear(); cancel(); };
+  } catch (e) { console.error(e); }
+}
 const isReading = () => {
   for (const r of reading) if (performance.now() > r.until) reading.delete(r);
   return !!synth?.speaking || reading.size > 0 || tts.speaking;
@@ -95,6 +100,7 @@ const voice = createVoice({
   understands: agent.understands,
   onText: (text, info) => submit(text, { ...info, spoken: true }),
   onState(state, detail) {
+    if (state === "loading_model") useVoice(true);
     panel.mic(state, detail);
     if (VOICE_ERRORS[detail]) { lastError = detail; panel.show(VOICE_ERRORS[detail], asking(getState())); }
   },
@@ -102,17 +108,21 @@ const voice = createVoice({
 let lastError = null;
 const loadVoice = voice.load;
 voice.load = async () => {
+  watchReading();
   modelInfo = (await loadVoice()) || modelInfo;
   navigator.storage?.persist?.().catch(() => {}); // モデルが 消されにくい ように たのむ
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden) voice.stop(); });
 
 const fixed = (o) => JSON.stringify(o, (_, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v));
-const panel = createPanel(document.getElementById("voice"), {
+// こえ（か 文字の 入力）を 使いはじめるまで、もんだいの 画面は いままでと おなじに して おく（voice.css）
+const useVoice = (on) => document.body.classList.toggle("voice-on", on);
+const panel = createPanel(document.getElementById("voice"), document.getElementById("vtools"), {
+  onForm: (open) => useVoice(open || voice.state !== "idle"),
   onSubmit: submit,
   voice, settings,
   onSetting(key, on) { settings[key] = on; voice.stop(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ためられなくても つかえる */ } },
-  async onDelete() { voice.unload(); modelInfo = null; await deleteModel(); await tts.remove(); core.setVoice(""); },
+  async onDelete() { voice.unload(); useVoice(false); modelInfo = null; await deleteModel(); if (await tts.remove()) core.setVoice(""); },
   debugInfo: () => [
     `端末: ${navigator.userAgent}`,
     `ホーム画面版: ${matchMedia("(display-mode: standalone)").matches || !!navigator.standalone} / 録音: ${recorder.rate || "-"}Hz / 設定: ${fixed(settings)}`,
@@ -132,14 +142,19 @@ function placeDock() { // こたえの あとに 下から 出る 面の 上に 
   document.body.style.setProperty("--vsheet", `${app.querySelector(".sheet")?.offsetHeight || 0}px`);
 }
 addEventListener("resize", placeDock);
-new MutationObserver(() => {
+const foot = document.querySelector(".vfoot");
+function sync() {
   placeDock();
-  const s = core.snapshot(), key = `${s.screen}:${s.turn}:${!!s.question?.answered}`;
+  const s = core.snapshot();
+  document.body.dataset.screen = s.screen;
+  foot.hidden = s.screen !== "home";
+  const key = `${s.screen}:${s.turn}:${!!s.question?.answered}`;
   if (key === shown) return;
   shown = key;
   panel.show("", asking(getState()));
-}).observe(app, { childList: true, subtree: true });
-panel.show("", false);
+}
+new MutationObserver(sync).observe(app, { childList: true, subtree: true });
+sync();
 panel.mic("idle");
 core.setTts(tts);
 if (await hasModel()) voice.load(); // 2回め からは じどうで 用意する

@@ -33,10 +33,30 @@
 </head>
 <body>
   <main id="app"></main>
+  <!-- ホームだけに 出す（voice/main.js） -->
+  <footer class="vfoot" hidden>
+    <details>
+      <summary>こうしんの おしらせ</summary>
+      <h2>v2</h2>
+      <p>こえで クイズが できるように なりました。よみあげに しぜんな こえを えらべます（「きろく」の「せってい」）。</p>
+      <h2>v1</h2>
+      <p>ねんちょうから 小学6年生までの クイズを はじめました。</p>
+    </details>
+    <details id="vtools">
+      <summary>こえの せってい（おとなの ひとへ）</summary>
+    </details>
+    <a href="voice/licenses.html">ライセンス</a>
+  </footer>
+  <section id="voice" aria-label="ことばで そうさ"></section>
   <script>
     // ブラウザのキャッシュで古いクイズが出ないように、
     // デプロイごとに変わる version.json を毎回取りにいき、その値を付けて読み込む。
     (function () {
+      // 音声操作（voice/）。import する ファイルにも ?v= を 付ける（import map）。.js を 足したら ここにも 書く
+      var MODULES = ["main.js", "core/actions.js", "core/agent.js", "core/public-state.js", "core/tool-provider.js",
+        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js", "audio/segmenter.js", "tts/tts.js", "tts/reading.js"];
+      window.QUIZ_CONNECT = function (core) { window.QUIZ_CORE = core; };
+
       function getVersion() {
         return fetch("version.json?t=" + Date.now(), { cache: "no-store" })
           .then(function (r) { if (!r.ok) throw r; return r.json(); })
@@ -50,18 +70,35 @@
           document.body.appendChild(s);
         });
       }
+      function addCss(href) {
+        return new Promise(function (ok) {
+          var l = document.createElement("link");
+          l.rel = "stylesheet"; l.href = href; l.onload = ok; l.onerror = ok;
+          document.head.appendChild(l);
+        });
+      }
+      // クイズが うごいて から 足す。ここで 失敗しても クイズは そのまま あそべる
+      function addVoice(q) {
+        window.QUIZ_VOICE_Q = q; // Worker など import map が きかない ものにも 使う
+        var imports = {};
+        MODULES.forEach(function (m) { imports["./voice/" + m] = "./voice/" + m + q; });
+        var map = document.createElement("script");
+        map.type = "importmap"; map.textContent = JSON.stringify({ imports: imports });
+        document.head.appendChild(map);
+        return addCss("voice/ui/voice.css" + q).then(function () {
+          var s = document.createElement("script");
+          s.type = "module"; s.textContent = 'import "./voice/main.js";';
+          document.body.appendChild(s);
+        });
+      }
       getVersion().then(function (v) {
         window.QUIZ_VERSION = v;
         var q = "?v=" + encodeURIComponent(v);
-        var css = new Promise(function (ok) {
-          var l = document.createElement("link");
-          l.rel = "stylesheet"; l.href = "style.css" + q; l.onload = ok; l.onerror = ok;
-          document.head.appendChild(l);
-        });
-        return Promise.all([css, addScript("quizzes.js" + q)])
+        return Promise.all([addCss("style.css" + q), addScript("quizzes.js" + q)])
           .then(function () { return addScript("quizzes-extra.js" + q); })
           .then(function () { return addScript("icons.js" + q); })
-          .then(function () { return addScript("app.js" + q); });
+          .then(function () { return addScript("app.js" + q); })
+          .then(function () { return addVoice(q); });
       });
 
       // ひらいたままの タブに もどってきたとき、あたらしい版が あれば よみなおす（クイズの とちゅうは しない）

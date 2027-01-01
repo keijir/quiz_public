@@ -4,7 +4,7 @@
   const QUIZZES = window.QUIZZES;
   const CATS = window.CATEGORIES;
   const LEVELS = window.LEVELS;
-  const STORE_KEY = window.QUIZ_STORE_KEY || "nanikana-quiz-v1"; // 音声操作の POC は 記録を 分ける（site/voice/）
+  const STORE_KEY = "nanikana-quiz-v1";
   const app = document.getElementById("app");
   // いまの 画面と、問題を 出すたびに ふえる 番号（画面の そとから 操作する ときの 確認用。いちばん下の QUIZ_CONNECT）
   let screen = "home", turn = 0;
@@ -153,7 +153,7 @@
     return (exact.length ? exact : vs).slice().sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
   }
   let speakTimer = null;
-  let tts = null; // ほかの 合成の 声（音声操作の POC だけが 入れる。voice/tts/tts.js）
+  let tts = null; // ほかの 合成の 声（音声操作が 入れる。voice/tts/tts.js）
   function stopSpeak() {
     clearTimeout(speakTimer);
     if (tts) tts.stop();
@@ -701,7 +701,7 @@
   // 一部ブラウザは声の一覧があとから届く
   if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
 
-  // ---------- 画面の そとから 操作する ための 接続口（音声操作の POC：site/voice/） ----------
+  // ---------- 画面の そとから 操作する ための 接続口（音声操作：site/voice/） ----------
   // ボタンと おなじ 関数を わたす。正解は わたさない。呼ぶ がわが 状態と 番号を たしかめる こと（core/actions.js）
   if (typeof window.QUIZ_CONNECT === "function") window.QUIZ_CONNECT({
     startRound: (mode, cat) => { startRound(mode, cat); window.scrollTo(0, 0); },

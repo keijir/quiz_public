@@ -48,11 +48,12 @@ export const VOICE_ERRORS = {
 const OPTIONS = [["bargeIn", "よみあげちゅうも きく（ためし）"], ["processed", "ざつおんおさえ（ブラウザ）を つかう"], ["session", "audioSession を きりかえる"]];
 
 /**
+ * root: 下に うかぶ もの、tools: ホームの いちばん下の 「こえの せってい」
  * onSubmit(text): 入力らん・「はい」「ちがう」ボタンの どれでも おなじ 入口を 通す
  * voice: { press, load, state }、settings: 実機で くらべる ための 切りかえ
  */
-export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSetting, onDelete }) {
-  root.innerHTML = `
+export function createPanel(root, tools, { onSubmit, debugInfo, voice, settings, onSetting, onDelete, onForm }) {
+  tools.insertAdjacentHTML("beforeend", `
     <div class="vtools">
       <button type="button" data-t="form" aria-expanded="false">もじで そうさ</button>
       <button type="button" data-t="log" aria-expanded="false">ログ</button>
@@ -61,7 +62,8 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
       ${OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-o="${k}" ${settings[k] ? "checked" : ""}> ${n}</label>`).join("")}
       <button type="button" data-a="copy">ログを コピー</button><button type="button" data-a="delete">モデルを けす</button>
       <pre></pre>
-    </div>
+    </div>`);
+  root.innerHTML = `
     <div class="vdock">
       <div class="vleft">
         <div class="vmsg" hidden><span role="status"></span>
@@ -71,11 +73,12 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
         <form hidden>
           <input type="text" aria-label="ことばで そうさ" placeholder="れい：2ばん" autocomplete="off" enterkeyhint="send" maxlength="100">
           <button class="main">おくる</button>
+          <button type="button" data-t="form" aria-label="とじる">×</button>
         </form>
       </div>
       <button type="button" class="vmic"></button>
     </div>`;
-  const $ = (s) => root.querySelector(s);
+  const $ = (s) => root.querySelector(s) || tools.querySelector(s);
   const input = $("form input"), log = $(".vlog"), mic = $(".vmic");
   const drawLog = () => { if (!log.hidden) $("pre").textContent = debugInfo(); };
 
@@ -85,13 +88,14 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
     input.value = "";
     if (text.trim()) onSubmit(text);
   });
-  root.addEventListener("click", async (ev) => {
+  const onClick = async (ev) => {
     const { v, t, a } = ev.target.dataset;
     if (v) return onSubmit(v);
     if (t) {
       const box = t === "form" ? $("form") : log;
       box.hidden = !box.hidden;
-      ev.target.setAttribute("aria-expanded", String(!box.hidden));
+      tools.querySelector(`[data-t="${t}"]`).setAttribute("aria-expanded", String(!box.hidden));
+      if (t === "form") onForm(!box.hidden);
       drawLog();
       if (!box.hidden) (t === "form" ? input.focus() : log.scrollIntoView({ block: "nearest" }));
       return;
@@ -100,8 +104,9 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
     if (a === "copy") {
       try { await navigator.clipboard.writeText(debugInfo()); ev.target.textContent = "コピーしたよ"; } catch (e) { ev.target.textContent = "コピーできません"; }
     }
-  });
-  root.addEventListener("change", (ev) => { if (ev.target.dataset.o) onSetting(ev.target.dataset.o, ev.target.checked); });
+  };
+  for (const el of [root, tools]) el.addEventListener("click", onClick);
+  tools.addEventListener("change", (ev) => { if (ev.target.dataset.o) onSetting(ev.target.dataset.o, ev.target.checked); });
 
   // マイク：1回 押すと 聞きつづけ、もう1回で とめる（読みあげ中は 読みあげを とばす）
   mic.addEventListener("click", () => { if (voice.state === "idle") voice.load(); else voice.press(); });

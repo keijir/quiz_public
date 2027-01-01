@@ -25,7 +25,7 @@ export function createTts({ version, onState }) {
     waiting.clear();
   }
   async function start() {
-    const me = worker = new Worker(`tts/chibi.worker.js${version}`, { type: "module" });
+    const me = worker = new Worker(new URL(`chibi.worker.js${version}`, import.meta.url), { type: "module" });
     me.onmessage = ({ data }) => {
       if (data.type === "progress") return onState("loading", data.percent);
       const w = waiting.get(data.id);
@@ -141,7 +141,8 @@ export function createTts({ version, onState }) {
     },
     stop,
     get speaking() { return speaking; },
-    async remove() { wanted = false; unload(); try { await caches.delete(CACHE); } catch (e) { /* なければ よい */ } },
+    /** モデルを けす。この 声が えらばれて いたら true */
+    async remove() { const was = wanted; wanted = false; unload(); try { await caches.delete(CACHE); } catch (e) { /* なければ よい */ } return was; },
     debug: () => ({ state, audio: ctx?.state, ...info, last }),
   };
 }

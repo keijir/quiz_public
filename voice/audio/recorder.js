@@ -10,7 +10,7 @@ export function createRecorder({ version, opts }) {
   function unlock() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ready = ctx.audioWorklet.addModule(`audio/capture.worklet.js${version}`);
+      ready = ctx.audioWorklet.addModule(new URL(`capture.worklet.js${version}`, import.meta.url));
       ready.catch(() => {}); // 失敗は start() で 出す
     }
     if (ctx.state !== "running") ctx.resume().catch(() => {});

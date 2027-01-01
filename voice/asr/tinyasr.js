@@ -23,10 +23,10 @@ export function createTinyAsr({ version }) {
     name: "TinyASR ja",
     async initialize(progress) {
       onProgress = progress;
-      const res = await fetch(`asr/manifest.json${version}`);
+      const res = await fetch(new URL(`manifest.json${version}`, import.meta.url));
       if (!res.ok) throw new Error(`manifest: ${res.status}`);
       const manifest = await res.json();
-      worker = new Worker(`asr/tinyasr.worker.js${version}`);
+      worker = new Worker(new URL(`tinyasr.worker.js${version}`, import.meta.url));
       worker.onmessage = ({ data }) => {
         if (data.type === "progress") return onProgress(data.percent);
         const w = waiting.get(data.id);

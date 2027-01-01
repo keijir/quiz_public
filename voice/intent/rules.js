@@ -133,14 +133,15 @@ function isQuestionText(t, s) {
     return [...t].length >= 3 && heard.filter((p) => all.includes(p)).length >= heard.length * 0.6;
   });
 }
-/** 「9たす8は17」：問題文に つづけて 言った こたえ（「は」の うしろ、または 問題文の あと） */
+/** 「9たす8は17」「いみは 2ばん」：問題文に つづけて 言った こたえ（「は」の うしろ、または 問題文の あと） */
 function answerAfterQuestion(t, s) {
   const chars = [...t];
   for (let k = 2; k < chars.length; k++) {
     const head = chars.slice(0, k).join(""), tail = chars.slice(k).join("");
     if ((s.question || []).some((q) => normalize(q).includes(chars[k - 1] + tail))) continue; // 問題文の つづき
     if (!/[は=]$/.test(head) && !isQuestionText(head, s)) continue;
-    const at = byLabel(tail, s.choices);
+    const number = digits(tail).match(/^([1-9])番(目|め)?$/);
+    const at = number ? range(s.choices.length).filter((i) => i === number[1] - 1) : byLabel(tail, s.choices);
     if (at.length) return at;
   }
   return [];

@@ -116,11 +116,12 @@ const panel = createPanel(document.getElementById("voice"), {
   debugInfo: () => [
     `端末: ${navigator.userAgent}`,
     `ホーム画面版: ${matchMedia("(display-mode: standalone)").matches || !!navigator.standalone} / 録音: ${recorder.rate || "-"}Hz / 設定: ${fixed(settings)}`,
+    `マイク: ${fixed(recorder.mic)}`,
     `モデル: ${fixed(modelInfo)} / さいごの 失敗: ${lastError || "-"}`,
     `こえ: ${fixed(tts.debug())}`,
     `段階ごとの 数: ${fixed(agent.stats())}`,
     ...agent.log.map((e) => `「${e.text}」 ${e.stage} → ${e.action || "-"} ${fixed(e.args || {})} ${e.result.ok ? "ok" : e.result.reason}`
-      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms 読みあげの ${e.sinceRead == null ? "-" : e.sinceRead.toFixed(1)}秒あと` : "") + (e.choices?.length ? ` | 選択肢 ${e.choices.join("／")}` : "")),
+      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒${e.cut ? "（長すぎて 切った）" : ""} 大きさ${e.peak.toFixed(2)} 声${e.top.toFixed(4)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms 読みあげの ${e.sinceRead == null ? "-" : e.sinceRead.toFixed(1)}秒あと` : "") + (e.choices?.length ? ` | 選択肢 ${e.choices.join("／")}` : "")),
     `わたしている 状態: ${JSON.stringify(getState(), null, 1)}`,
   ].join("\n"),
 });

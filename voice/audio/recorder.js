@@ -3,7 +3,7 @@ const RATE = 16000;
 
 /** opts(): { processed: ブラウザの 雑音おさえを 使う, bargeIn: 読みあげ中も 聞く（エコーを けす ため 雑音おさえも 使う）, session: audioSession を 切りかえる } */
 export function createRecorder({ version, opts }) {
-  let ctx = null, ready = null, stream = null, source = null, node = null, asked = 0;
+  let ctx = null, ready = null, stream = null, source = null, node = null, asked = 0, mic = null;
   const setSession = (type) => { if (opts().session && navigator.audioSession) try { navigator.audioSession.type = type; } catch (e) { /* 対応していない */ } };
 
   /** ゆびの 操作の なかで 呼ぶ（iOS は 操作なしに 音の 処理を はじめられない） */
@@ -38,6 +38,8 @@ export function createRecorder({ version, opts }) {
     stream = got;
     stream.getTracks().forEach((t) => { t.onended = onLost; });
     source = ctx.createMediaStreamSource(stream);
+    const track = stream.getAudioTracks()[0], st = track.getSettings?.() || {};
+    mic = { name: track.label, rate: st.sampleRate, echo: st.echoCancellation, noise: st.noiseSuppression, gain: st.autoGainControl, session: navigator.audioSession?.type };
     node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 1 });
     node.port.onmessage = ({ data }) => onChunk(data);
     source.connect(node).connect(ctx.destination); // 出力は 無音。つながないと 動かない ブラウザが ある
@@ -45,7 +47,12 @@ export function createRecorder({ version, opts }) {
     if (ctx.state !== "running") await Promise.race([ctx.resume(), new Promise((_, ng) => setTimeout(() => ng(new Error("audio_suspended")), 2000))]);
     return me === asked;
   }
-  return { unlock, start, stop, get rate() { return ctx?.sampleRate; } };
+  return {
+    unlock, start, stop,
+    get rate() { return ctx?.sampleRate; },
+    /** ログ用：どの マイクで、どんな 設定で 録って いるか（イヤホンや 車の マイクに かわると 聞こえかたが かわる） */
+    get mic() { return mic; },
+  };
 }
 
 /** 16kHz に する（ブラウザの 変換を 使う） */

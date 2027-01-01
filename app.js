@@ -4,8 +4,10 @@
   const QUIZZES = window.QUIZZES;
   const CATS = window.CATEGORIES;
   const LEVELS = window.LEVELS;
-  const STORE_KEY = "nanikana-quiz-v1";
+  const STORE_KEY = window.QUIZ_STORE_KEY || "nanikana-quiz-v1"; // 音声操作の POC は 記録を 分ける（site/voice/）
   const app = document.getElementById("app");
+  // いまの 画面と、問題を 出すたびに ふえる 番号（画面の そとから 操作する ときの 確認用。いちばん下の QUIZ_CONNECT）
+  let screen = "home", turn = 0;
 
   // ---------- 保存データ ----------
   // results:  { [quizId]: { n: 回答回数, ok: 正解回数, ng: まちがえた回数, streak: つづけて正解した回数,
@@ -202,6 +204,7 @@
 
   // ---------- 画面: ホーム ----------
   function renderHome() {
+    screen = "home";
     window.QUIZ_PLAYING = false;
     app.style.paddingBottom = "";
     const qs = levelQs();
@@ -307,6 +310,7 @@
   }
 
   function renderQuestion() {
+    screen = "question"; turn += 1;
     const it = round.items[round.idx];
     const c = catOf(it.q.cat);
     app.innerHTML = `
@@ -396,6 +400,7 @@
   }
 
   function renderResult() {
+    screen = "result";
     window.QUIZ_PLAYING = false;
     app.style.paddingBottom = "";
     const total = round.items.length;
@@ -433,6 +438,7 @@
   // ---------- 画面: テーマの もんだい いちらん（1もんずつ えらべる） ----------
   let listView = { cat: null, filter: "all", scroll: 0 };
   function renderList(catId, filter) {
+    screen = "list";
     window.QUIZ_PLAYING = false;
     app.style.paddingBottom = "";
     listView.cat = catId;
@@ -495,6 +501,7 @@
 
   // ---------- 画面: リンク集（べつの サイトを あたらしい タブで ひらく） ----------
   function renderLinks() {
+    screen = "links";
     window.QUIZ_PLAYING = false;
     stopSpeak();
     app.style.paddingBottom = "";
@@ -517,6 +524,7 @@
 
   // ---------- 画面: きろく ----------
   function renderHistory() {
+    screen = "history";
     window.QUIZ_PLAYING = false;
     const qsLv = levelQs();
     const done = qsLv.filter(isDone);
@@ -682,6 +690,24 @@
 
   // 一部ブラウザは声の一覧があとから届く
   if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+
+  // ---------- 画面の そとから 操作する ための 接続口（音声操作の POC：site/voice/） ----------
+  // ボタンと おなじ 関数を わたす。正解は わたさない。呼ぶ がわが 状態と 番号を たしかめる こと（core/actions.js）
+  if (typeof window.QUIZ_CONNECT === "function") window.QUIZ_CONNECT({
+    startRound: (mode, cat) => { startRound(mode, cat); window.scrollTo(0, 0); },
+    answer, next, stopSpeak,
+    home: () => { stopSpeak(); renderHome(); window.scrollTo(0, 0); },
+    read: () => { const q = round.items[round.idx].q; speak(q.say || q.q); },
+    say: (text) => { if (data.settings.speak) speak(text); },
+    snapshot: () => {
+      const it = screen === "question" ? round.items[round.idx] : null;
+      return {
+        screen, turn,
+        question: it && { number: round.idx + 1, total: round.items.length, choices: it.choices.slice(), answered: it.answer !== null },
+        result: screen === "result" ? { mode: round.mode, cat: round.cat || null } : null,
+      };
+    },
+  });
 
   renderHome();
 })();

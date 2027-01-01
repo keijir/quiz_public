@@ -1,8 +1,13 @@
-// マイクの 音を そのまま メインに わたす（16kHz への 変換は recorder.js）
+// マイクの 音を 1024個ずつ まとめて メインに わたす（16kHz への 変換は recorder.js）
 registerProcessor("capture", class extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(1024); this.n = 0; }
   process(inputs) {
     const c = inputs[0][0];
-    if (c) { const copy = c.slice(); this.port.postMessage(copy, [copy.buffer]); }
+    if (!c) return true;
+    for (let i = 0; i < c.length; i++) {
+      this.buf[this.n++] = c[i];
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(1024); this.n = 0; }
+    }
     return true;
   }
 });

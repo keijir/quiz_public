@@ -23,7 +23,7 @@
       window.QUIZ_CONNECT = function (core) { window.QUIZ_CORE = core; };
       // import する ファイルにも ?v= を 付ける（import map）。.js を 足したら ここにも 書く
       var MODULES = ["main.js", "core/actions.js", "core/agent.js", "core/public-state.js", "core/tool-provider.js",
-        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js"];
+        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js", "audio/segmenter.js"];
 
       function getVersion() {
         return fetch("version.json?t=" + Date.now(), { cache: "no-store" })

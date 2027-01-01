@@ -13,10 +13,12 @@
 #voice .vrow + .vrow { margin-top: 8px; }
 #voice .vmic {
   flex: 1; min-width: 0; min-height: 52px; white-space: normal;
-  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 #voice .vmic:disabled { opacity: .6; }
-#voice .vmic[data-state="listening"] { background: var(--ng); animation: vpulse 1s ease-in-out infinite; }
+#voice .vmic[data-state="listening"] { background: var(--ng); }
+#voice .vmic[data-phase="read"] { background: var(--ink); }
+#voice .vmic[data-phase="hear"] { animation: vpulse 1s ease-in-out infinite; }
 @keyframes vpulse { 50% { box-shadow: 0 0 0 8px rgba(240, 84, 84, .25); } }
 @media (prefers-reduced-motion: reduce) { #voice .vmic { animation: none !important; } }
 #voice [hidden] { display: none; }

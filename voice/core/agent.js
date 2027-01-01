@@ -1,5 +1,5 @@
 // 入力 1つぶんの 流れ：解釈 → 道具を よぶ → 結果。確認待ち（「はい」を 待つ 操作）も ここで もつ。
-import { route } from "../intent/rules.js";
+import { route, splitWords } from "../intent/rules.js";
 
 /**
  * @param tools ToolProvider
@@ -24,10 +24,26 @@ export function createAgent({ tools, getState, getTurn, getPrevious }) {
     return route(text, { ...getState(), availableActions: names, previousChoice: getPrevious(), confirming: !!pending, spoken });
   }
 
-  /** turn: 話しはじめた ときの 問題の 番号（省くと いま）。info: ログに のこす こと（声の とき） */
+  /**
+   * turn: 話しはじめた ときの 問題の 番号（省くと いま）。info: ログに のこす こと（声の とき）
+   * 「2番。はい。」の ように つづけて 言った ときは 順に 行う。だめな ところで とめる。
+   */
   async function handle(text, { turn = getTurn(), spoken = false, ...info } = {}) {
+    const whole = await interpret(text, spoken);
+    const words = whole.type === "ask" && whole.reason === "unknown" ? splitWords(text) : [text];
+    if (!words.length || words[0] === text) return run(text, whole, { turn, spoken, ...info });
+    let last = null, unsure = false;
+    for (const word of words) {
+      const intent = await interpret(word, spoken);
+      if (intent.reason === "unknown") { unsure = true; continue; }
+      if (unsure && intent.type === "yes") break; // 聞きとれない ことばの あとの「はい」では こたえない
+      last = await run(word, intent, { turn, spoken, ...info, whole: text });
+      if (!last.result.ok) break;
+    }
+    return last || run(text, whole, { turn, spoken, ...info });
+  }
+  async function run(text, intent, { turn, ...info }) {
     const t0 = performance.now();
-    const intent = await interpret(text, spoken);
     const waiting = pending;
     let out;
     if (intent.type === "yes") out = waiting ? await call(waiting.name, waiting.args, waiting.turn, true) : await call("submit_answer", {}, turn);
@@ -45,8 +61,11 @@ export function createAgent({ tools, getState, getTurn, getPrevious }) {
   const stats = () => log.reduce((m, e) => ({ ...m, [e.stage]: (m[e.stage] || 0) + 1 }), {});
   /** 声を この 文字で 聞きとって、操作が きまるか（実行は しない） */
   async function understands(text) {
-    const r = await interpret(text, true);
-    return r.type !== "ask" || r.reason === "ambiguous";
+    for (const word of [text, ...splitWords(text)]) {
+      const r = await interpret(word, true);
+      if (r.type !== "ask" || r.reason === "ambiguous") return true;
+    }
+    return false;
   }
   return { handle, understands, stats, log, isConfirming: () => !!pending && pending.turn === getTurn() };
 }

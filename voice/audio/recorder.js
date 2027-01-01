@@ -1,9 +1,9 @@
-// 押して 話す ための 録音。start() → stop() で 16kHz・モノラルの Float32Array を 返す。
+// マイクの 音を ながしつづける。start(onChunk) → onChunk(Float32Array) が くりかえし よばれる。stop() まで マイクは つないだまま。
 const RATE = 16000;
 
-/** opts(): { keepMic: マイクを つないだまま, processed: ブラウザの 雑音おさえを 使う, session: audioSession を 切りかえる }（実機で くらべる ため 毎回 読む） */
+/** opts(): { processed: ブラウザの 雑音おさえを 使う, bargeIn: 読みあげ中も 聞く（エコーを けす ため 雑音おさえも 使う）, session: audioSession を 切りかえる } */
 export function createRecorder({ version, opts }) {
-  let ctx = null, ready = null, stream = null, source = null, node = null, chunks = null, usedProcessed = null;
+  let ctx = null, ready = null, stream = null, source = null, node = null, asked = 0;
   const setSession = (type) => { if (opts().session && navigator.audioSession) try { navigator.audioSession.type = type; } catch (e) { /* 対応していない */ } };
 
   /** ゆびの 操作の なかで 呼ぶ（iOS は 操作なしに 音の 処理を はじめられない） */
@@ -15,42 +15,37 @@ export function createRecorder({ version, opts }) {
     }
     if (ctx.state !== "running") ctx.resume().catch(() => {});
   }
-  function release() {
+  function stop() {
+    asked++; // 許可を 待っている start() は むだに なる
+    if (!stream) return;
     source?.disconnect();
     if (node) { node.port.onmessage = null; node.disconnect(); }
-    stream?.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     stream = source = node = null;
     setSession("playback");
     setSession("auto");
   }
-  async function start() {
+  /** onLost(): 電話などで マイクが とめられた。とちゅうで stop() されたら false を 返す */
+  async function start(onChunk, onLost) {
+    stop();
+    const me = asked;
     unlock();
     await ready;
-    const { processed } = opts();
-    if (stream && (!stream.active || usedProcessed !== processed)) release();
-    if (!stream) {
-      setSession("play-and-record");
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: processed, noiseSuppression: processed, autoGainControl: processed } });
-      usedProcessed = processed;
-      source = ctx.createMediaStreamSource(stream);
-      node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 1 });
-      node.port.onmessage = ({ data }) => chunks?.push(data);
-      source.connect(node).connect(ctx.destination); // 出力は 無音。つながないと 動かない ブラウザが ある
-    }
+    const on = opts().processed || opts().bargeIn;
+    setSession("play-and-record");
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: on, noiseSuppression: on, autoGainControl: on } });
+    if (me !== asked) { got.getTracks().forEach((t) => t.stop()); return false; }
+    stream = got;
+    stream.getTracks().forEach((t) => { t.onended = onLost; });
+    source = ctx.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(ctx, "capture", { numberOfOutputs: 1 });
+    node.port.onmessage = ({ data }) => onChunk(data);
+    source.connect(node).connect(ctx.destination); // 出力は 無音。つながないと 動かない ブラウザが ある
     // マイクを つないだ あとなら 動くはず。動かない まま 待ちつづけない
     if (ctx.state !== "running") await Promise.race([ctx.resume(), new Promise((_, ng) => setTimeout(() => ng(new Error("audio_suspended")), 2000))]);
-    chunks = [];
+    return me === asked;
   }
-  async function stop() {
-    const got = chunks || [], rate = ctx ? ctx.sampleRate : RATE;
-    chunks = null;
-    if (!opts().keepMic) release();
-    const n = got.reduce((s, c) => s + c.length, 0);
-    const all = new Float32Array(n);
-    got.reduce((at, c) => (all.set(c, at), at + c.length), 0);
-    return toRate(all, rate);
-  }
-  return { unlock, start, stop, cancel() { chunks = null; release(); }, get rate() { return ctx?.sampleRate; } };
+  return { unlock, start, stop, get rate() { return ctx?.sampleRate; } };
 }
 
 /** 16kHz に する（ブラウザの 変換を 使う） */

@@ -98,6 +98,13 @@ function withSameSound(at, choices) {
   return choices.filter((c) => at.includes(c.index) || sounds(c).some((x) => heard.has(x))).map((c) => c.index);
 }
 
+/** つづけて 言った ことばを 分ける：「2番。はい。」「2番はい」→ ["2番", "はい"]。おなじ ことばの くりかえしは 1つに する */
+export function splitWords(text) {
+  return text.normalize("NFKC").split(/(?:[\s、。!?]|[.,](?!\d))+/)
+    .flatMap((w) => { const m = w.match(/^(.*(?:番|ばん|ばんめ|番目|つ|\d))(はい|うん|いいえ|ちがう)$/); return m ? [m[1], m[2]] : [w]; })
+    .filter((w, i, all) => w && w !== all[i - 1]);
+}
+
 /**
  * @param text 入力された 文字
  * @param s 公開用の 状態 ＋ { availableActions, previousChoice, confirming, spoken: 声で 入力した }

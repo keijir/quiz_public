@@ -27,21 +27,22 @@ export function messageFor({ action, result }, state) {
 }
 
 const MIC = {
-  idle: "おんせいを つかう（41MB ダウンロード）", ready: "おして はなす",
-  requesting_permission: "まってね…", listening: "はなしてね", transcribing: "きいているよ…",
+  idle: "おんせいを つかう（41MB ダウンロード）", ready: "こえで あそぶ",
+  requesting_permission: "まってね…",
+  wait: "きいているよ ■", hear: "きこえているよ…", think: "かんがえちゅう…", read: "よみあげを とばす",
 };
 /** 声が つかえなかった ときの ことば */
 export const VOICE_ERRORS = {
   load_failed: "おんせいの じゅんびが できなかったよ。もういちど おしてね",
   denied: "マイクが つかえないよ。せっていで ゆるしてね", no_mic: "マイクが みつからないよ", mic_busy: "ほかの アプリが マイクを つかっているよ",
   mic_failed: "マイクが うごかなかったよ。もういちど おしてね", asr_failed: "うまく きけなかったよ。もういちど いってね",
-  too_short: "ボタンを おしたまま はなしてね", silent: "きこえなかったよ。もういちど いってね",
+  idle_stop: "しずかだから、きくのを やめたよ",
 };
-const OPTIONS = [["keepMic", "マイクを つないだまま にする"], ["processed", "ざつおんおさえ（ブラウザ）を つかう"], ["session", "audioSession を きりかえる"]];
+const OPTIONS = [["bargeIn", "よみあげちゅうも きく（ためし）"], ["processed", "ざつおんおさえ（ブラウザ）を つかう"], ["session", "audioSession を きりかえる"]];
 
 /**
  * onSubmit(text): 入力らん・「はい」「ちがう」ボタンの どれでも おなじ 入口を 通す
- * voice: { press, release, load, state }、settings: 実機で くらべる ための 切りかえ
+ * voice: { press, load, state }、settings: 実機で くらべる ための 切りかえ
  */
 export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSetting, onDelete }) {
   root.innerHTML = `
@@ -89,11 +90,8 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
   });
   root.addEventListener("change", (ev) => { if (ev.target.dataset.o) onSetting(ev.target.dataset.o, ev.target.checked); });
 
-  // マイク：押している あいだ 話す。みじかく 押したら もう1回で おわり。キーボードは 1回ごとに 切りかえ
-  mic.addEventListener("pointerdown", (ev) => { if (ev.button === 0 && voice.state !== "idle") { mic.setPointerCapture(ev.pointerId); voice.press(); } });
-  for (const type of ["pointerup", "pointercancel"]) mic.addEventListener(type, () => voice.release());
-  mic.addEventListener("click", (ev) => { if (voice.state === "idle") voice.load(); else if (ev.detail === 0) voice.press(); });
-  mic.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  // マイク：1回 押すと 聞きつづけ、もう1回で とめる（読みあげ中は 読みあげを とばす）
+  mic.addEventListener("click", () => { if (voice.state === "idle") voice.load(); else voice.press(); });
 
   return {
     /** asking: 「はい」「ちがう」を 出すか */
@@ -104,7 +102,9 @@ export function createPanel(root, { onSubmit, debugInfo, voice, settings, onSett
     },
     mic(state, detail) {
       mic.dataset.state = state;
-      mic.textContent = state === "loading_model" ? `じゅんびちゅう… ${detail}%` : MIC[state];
+      if (state === "listening" && !MIC[detail]) return; // 聞きながらの しらせ（VOICE_ERRORS）
+      mic.dataset.phase = state === "listening" ? detail : "";
+      mic.textContent = state === "loading_model" ? `じゅんびちゅう… ${detail}%` : MIC[state === "listening" ? detail : state];
       mic.disabled = state === "loading_model";
     },
   };

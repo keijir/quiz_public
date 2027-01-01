@@ -41,8 +41,11 @@ const agent = createAgent({
 
 // 実機で くらべる ための 切りかえ（ログの なか）
 const SETTINGS_KEY = "nanikana-quiz-voice-poc-settings";
-const settings = { keepMic: false, processed: false, session: true };
-try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY))); } catch (e) { /* はじめの 値の まま */ }
+const settings = { bargeIn: false, processed: false, session: true };
+try {
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+  for (const k in settings) if (typeof saved[k] === "boolean") settings[k] = saved[k];
+} catch (e) { /* はじめの 値の まま */ }
 
 const asking = (state) => state.selectedChoice !== null || agent.isConfirming();
 async function submit(text, info) {
@@ -50,17 +53,19 @@ async function submit(text, info) {
   const state = getState();
   const message = messageFor(entry, state);
   panel.show(info?.spoken ? [`「${text}」`, message].filter(Boolean).join(" ") : message, asking(state));
-  // 読みあげと 正誤の 声は 本体が 出すので、ことばの 返事が ある ときだけ 話す
-  if (message) core.say(message);
+  // 読みあげと 正誤の 声は 本体が 出す。声で 話している ときは、返事を 読むと つぎが 聞けないので 文字だけに する
+  if (message && (!info?.spoken || SPOKEN_REPLY.includes(entry.action))) core.say(message);
 }
 
+const SPOKEN_REPLY = ["get_progress", "go_home"]; // 声で 聞いた ときも、声で こたえる もの
 let modelInfo = null;
 const recorder = createRecorder({ version, opts: () => settings });
 const voice = createVoice({
   asr: createTinyAsr({ version }),
   recorder,
   getTurn: () => core.snapshot().turn,
-  beforeListen: core.stopSpeak, // 読みあげの 声を 聞きとらない
+  isReading: () => !settings.bargeIn && !!window.speechSynthesis?.speaking, // 読みあげの 声を 聞きとらない
+  stopReading: core.stopSpeak,
   understands: agent.understands,
   onText: (text, info) => submit(text, { ...info, spoken: true }),
   onState(state, detail) {
@@ -71,16 +76,16 @@ const voice = createVoice({
 let lastError = null;
 const loadVoice = voice.load;
 voice.load = async () => {
-  modelInfo = await loadVoice();
+  modelInfo = (await loadVoice()) || modelInfo;
   navigator.storage?.persist?.().catch(() => {}); // モデルが 消されにくい ように たのむ
 };
-document.addEventListener("visibilitychange", () => { if (document.hidden) voice.suspend(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) voice.stop(); });
 
 const fixed = (o) => JSON.stringify(o, (_, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v));
 const panel = createPanel(document.getElementById("voice"), {
   onSubmit: submit,
   voice, settings,
-  onSetting(key, on) { settings[key] = on; recorder.cancel(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ためられなくても つかえる */ } },
+  onSetting(key, on) { settings[key] = on; voice.stop(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ためられなくても つかえる */ } },
   async onDelete() { voice.unload(); modelInfo = null; await deleteModel(); },
   debugInfo: () => [
     `端末: ${navigator.userAgent}`,
@@ -88,7 +93,7 @@ const panel = createPanel(document.getElementById("voice"), {
     `モデル: ${fixed(modelInfo)} / さいごの 失敗: ${lastError || "-"}`,
     `段階ごとの 数: ${fixed(agent.stats())}`,
     ...agent.log.map((e) => `「${e.text}」 ${e.stage} → ${e.action || "-"} ${fixed(e.args || {})} ${e.result.ok ? "ok" : e.result.reason}`
-      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} 認識${Math.round(e.asrMs)}ms` : "")),
+      + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms` : "")),
     `わたしている 状態: ${JSON.stringify(getState(), null, 1)}`,
   ].join("\n"),
 });

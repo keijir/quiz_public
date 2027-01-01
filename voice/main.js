@@ -7,6 +7,7 @@ import { createPanel, messageFor, VOICE_ERRORS } from "./ui/panel.js";
 import { createTinyAsr, hasModel, deleteModel } from "./asr/tinyasr.js";
 import { createRecorder } from "./audio/recorder.js";
 import { createVoice } from "./voice.js";
+import { createTts } from "./tts/tts.js";
 
 const core = window.QUIZ_CORE, version = window.QUIZ_VOICE_Q;
 const app = document.getElementById("app");
@@ -76,8 +77,12 @@ if (synth) try {
 } catch (e) { console.error(e); }
 const isReading = () => {
   for (const r of reading) if (performance.now() > r.until) reading.delete(r);
-  return !!synth?.speaking || reading.size > 0;
+  return !!synth?.speaking || reading.size > 0 || tts.speaking;
 };
+
+// しぜんな 声（設定の「こえ」で えらぶ）
+const TTS_STATE = { loading: (p) => `あたらしい こえを じゅんびちゅう… ${p}%`, ready: () => "あたらしい こえが つかえるよ", failed: () => "こえの じゅんびが できなかったよ。いつもの こえで よむね" };
+const tts = createTts({ version, onState: (state, p) => panel.show(TTS_STATE[state](p), asking(getState())) });
 
 let modelInfo = null;
 const recorder = createRecorder({ version, opts: () => settings });
@@ -107,11 +112,12 @@ const panel = createPanel(document.getElementById("voice"), {
   onSubmit: submit,
   voice, settings,
   onSetting(key, on) { settings[key] = on; voice.stop(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ためられなくても つかえる */ } },
-  async onDelete() { voice.unload(); modelInfo = null; await deleteModel(); },
+  async onDelete() { voice.unload(); modelInfo = null; await deleteModel(); await tts.remove(); core.setVoice(""); },
   debugInfo: () => [
     `端末: ${navigator.userAgent}`,
     `ホーム画面版: ${matchMedia("(display-mode: standalone)").matches || !!navigator.standalone} / 録音: ${recorder.rate || "-"}Hz / 設定: ${fixed(settings)}`,
     `モデル: ${fixed(modelInfo)} / さいごの 失敗: ${lastError || "-"}`,
+    `こえ: ${fixed(tts.debug())}`,
     `段階ごとの 数: ${fixed(agent.stats())}`,
     ...agent.log.map((e) => `「${e.text}」 ${e.stage} → ${e.action || "-"} ${fixed(e.args || {})} ${e.result.ok ? "ok" : e.result.reason}`
       + (e.spoken ? ` | 漢字「${e.heard}」${e.heardKana != null ? ` かな「${e.heardKana}」` : ""} 音声${e.sec.toFixed(1)}秒 大きさ${e.peak.toFixed(2)} まわり${e.floor.toFixed(4)} 話しおわりから${Math.round(e.asrMs)}ms 読みあげの ${e.sinceRead == null ? "-" : e.sinceRead.toFixed(1)}秒あと` : "") + (e.choices?.length ? ` | 選択肢 ${e.choices.join("／")}` : "")),
@@ -134,4 +140,5 @@ new MutationObserver(() => {
 }).observe(app, { childList: true, subtree: true });
 panel.show("", false);
 panel.mic("idle");
+core.setTts(tts);
 if (await hasModel()) voice.load(); // 2回め からは じどうで 用意する

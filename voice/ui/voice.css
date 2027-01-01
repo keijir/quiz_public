@@ -49,6 +49,14 @@ body { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } /* 右下の
 #voice .vlog { font-size: 12px; background: var(--card); border-radius: 14px; padding: 10px; margin-top: 10px; max-height: 50vh; overflow: auto; }
 #voice .vlog pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 
+/* おしらせと ライセンス。もんだいを といて いる あいだは 出さない */
+.vfoot { max-width: 720px; margin: 20px auto 0; padding: 0 16px; font-size: 15px; color: var(--sub); }
+.vfoot summary { min-height: 44px; line-height: 44px; cursor: pointer; }
+.vfoot h2 { font-size: 16px; margin: 8px 0 0; }
+.vfoot p { margin: 0 0 8px; line-height: 1.6; }
+.vfoot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; }
+#app:has(.qcard) ~ .vfoot { display: none; }
+
 /* 選択肢の 番号（「2ばん」と 言える ように）。画面の 作りは かえずに CSS だけで つける */
 .choices { counter-reset: choice; }
 .choice { position: relative; counter-increment: choice; padding-left: 38px; padding-right: 12px; }

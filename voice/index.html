@@ -15,6 +15,16 @@
 </head>
 <body>
   <main id="app"></main>
+  <footer class="vfoot">
+    <details>
+      <summary>こうしんの おしらせ</summary>
+      <h2>v2</h2>
+      <p>こえで クイズが できるように なりました。よみあげに しぜんな こえを えらべます（「きろく」の「せってい」）。</p>
+      <h2>v1</h2>
+      <p>ねんちょうから 小学6年生までの クイズを はじめました。</p>
+    </details>
+    <a href="licenses.html">ライセンス</a>
+  </footer>
   <section id="voice" aria-label="ことばで そうさ"></section>
   <script>
     // 本体（../index.html）と おなじ 読み込み方。app.js の 接続口を 受け取り、記録は 本体と 分ける。
@@ -23,7 +33,7 @@
       window.QUIZ_CONNECT = function (core) { window.QUIZ_CORE = core; };
       // import する ファイルにも ?v= を 付ける（import map）。.js を 足したら ここにも 書く
       var MODULES = ["main.js", "core/actions.js", "core/agent.js", "core/public-state.js", "core/tool-provider.js",
-        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js", "audio/segmenter.js"];
+        "intent/normalize.js", "intent/rules.js", "ui/panel.js", "voice.js", "asr/tinyasr.js", "audio/recorder.js", "audio/segmenter.js", "tts/tts.js", "tts/reading.js"];
 
       function getVersion() {
         return fetch("version.json?t=" + Date.now(), { cache: "no-store" })

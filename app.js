@@ -153,27 +153,34 @@
     return (exact.length ? exact : vs).slice().sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
   }
   let speakTimer = null;
+  let tts = null; // ほかの 合成の 声（音声操作の POC だけが 入れる。voice/tts/tts.js）
   function stopSpeak() {
     clearTimeout(speakTimer);
+    if (tts) tts.stop();
     if (window.speechSynthesis) speechSynthesis.cancel();
+  }
+  function utter(part, en) {
+    const rate = data.settings.rate || 0.95;
+    const u = new SpeechSynthesisUtterance(part);
+    u.lang = en ? "en-US" : "ja-JP";
+    u.rate = en ? rate * 0.85 : rate;
+    u.pitch = 1;
+    const v = voiceFor(u.lang);
+    if (v) u.voice = v;
+    return u;
   }
   // delay：画面が 出てから 一拍 おいて 読む（ミリ秒）
   function speak(text, delay) {
-    if (!("speechSynthesis" in window)) return;
     stopSpeak();
+    if (tts && tts.speak(text, { voice: data.settings.voice, rate: data.settings.rate || 0.95, delay: delay || 0, plain, utter, fallback: () => speakDevice(text) })) return;
+    speakDevice(text, delay);
+  }
+  function speakDevice(text, delay) {
+    if (!("speechSynthesis" in window)) return;
     speakTimer = setTimeout(() => {
       try {
-        const rate = data.settings.rate || 0.95;
         plain(text).split(EN_PART).forEach((part, i) => {
-          if (!part.trim()) return;
-          const en = i % 2 === 1;
-          const u = new SpeechSynthesisUtterance(part);
-          u.lang = en ? "en-US" : "ja-JP";
-          u.rate = en ? rate * 0.85 : rate;
-          u.pitch = 1;
-          const v = voiceFor(u.lang);
-          if (v) u.voice = v;
-          speechSynthesis.speak(u);
+          if (part.trim()) speechSynthesis.speak(utter(part, i % 2 === 1));
         });
       } catch (e) { /* noop */ }
     }, delay || 0);
@@ -428,10 +435,11 @@
   }
 
   function voiceOptions() {
-    if (!("speechSynthesis" in window)) return `<option value="">（よみあげ できません）</option>`;
+    const more = tts ? tts.voices.map((v) => `<option value="${esc(v.id)}" ${v.id === data.settings.voice ? "selected" : ""}>${esc(v.name)}</option>`).join("") : "";
+    if (!("speechSynthesis" in window)) return `<option value="">（よみあげ できません）</option>` + more;
     const vs = voicesFor("ja-JP").slice().sort((a, b) => scoreVoice(b) - scoreVoice(a));
     const best = vs[0];
-    return `<option value="">じどう（${esc(best ? best.name : "ひょうじゅん")}）</option>` +
+    return `<option value="">じどう（${esc(best ? best.name : "ひょうじゅん")}）</option>` + more +
       vs.map((v) => `<option value="${esc(v.name)}" ${v.name === data.settings.voice ? "selected" : ""}>${esc(v.name)}</option>`).join("");
   }
 
@@ -687,6 +695,7 @@
     if (!key) return;
     data.settings[key] = ev.target.type === "checkbox" ? ev.target.checked : ev.target.dataset.type === "str" ? ev.target.value : Number(ev.target.value);
     save();
+    if (key === "voice" && tts) tts.select(data.settings.voice);
   });
 
   // 一部ブラウザは声の一覧があとから届く
@@ -697,6 +706,13 @@
   if (typeof window.QUIZ_CONNECT === "function") window.QUIZ_CONNECT({
     startRound: (mode, cat) => { startRound(mode, cat); window.scrollTo(0, 0); },
     answer, next, stopSpeak,
+    setTts: (t) => {
+      tts = t;
+      tts.select(data.settings.voice);
+      const el = app.querySelector('[data-set="voice"]'); // もう 設定が ひらいて いたら 声を 足す
+      if (el) el.innerHTML = voiceOptions();
+    },
+    setVoice: (name) => { data.settings.voice = name; save(); },
     level: (id) => { setLevel(id); renderHome(); },
     home: () => { stopSpeak(); renderHome(); window.scrollTo(0, 0); },
     read: () => { const q = round.items[round.idx].q; speak(q.say || q.q); },
